@@ -16,6 +16,8 @@ using CodeWalker.Rendering;
 using CodeWalker.GameFiles;
 using CodeWalker.Properties;
 using CodeWalker.Tools;
+using CodeWalker.Project.Commands;
+using CodeWalker.Project.Events;
 
 namespace CodeWalker
 {
@@ -179,8 +181,9 @@ namespace CodeWalker
 
         ProjectForm ProjectForm = null;
 
-        Stack<UndoStep> UndoSteps = new Stack<UndoStep>();
-        Stack<UndoStep> RedoSteps = new Stack<UndoStep>();
+        private readonly CommandManager commandManager = new CommandManager();
+        private readonly ProjectEventBus projectEventBus = new ProjectEventBus();
+        public IProjectEventBus ProjectEventBus { get { return projectEventBus; } }
         Vector3 UndoStartPosition;
         Quaternion UndoStartRotation;
         Vector3 UndoStartScale;
@@ -4960,25 +4963,23 @@ namespace CodeWalker
         {
             if (!SelectedItem.CanMarkUndo()) return;
             TransformWidget tw = Widget as TransformWidget;
-            UndoStep s = null;
+            IProjectCommand command = null;
             if (tw != null)
             {
-                s = SelectedItem.CreateUndoStep(tw.Mode, UndoStartPosition, UndoStartRotation, UndoStartScale, this, EditEntityPivot);
+                command = new TransformEntityCommand(SelectedItem, tw.Mode,
+                    UndoStartPosition, UndoStartRotation, UndoStartScale,
+                    this, EditEntityPivot);
             }
-            if (s != null)
+            if (command != null)
             {
-                RedoSteps.Clear();
-                UndoSteps.Push(s);
+                commandManager.Record(command);
                 UpdateUndoUI();
             }
         }
         private void Undo()
         {
-            if (UndoSteps.Count == 0) return;
-            var s = UndoSteps.Pop();
-            RedoSteps.Push(s);
-
-            s.Undo(this, ref SelectedItem);
+            if (!commandManager.CanUndo) return;
+            commandManager.Undo();
 
             if (ProjectForm != null)
             {
@@ -4989,11 +4990,8 @@ namespace CodeWalker
         }
         private void Redo()
         {
-            if (RedoSteps.Count == 0) return;
-            var s = RedoSteps.Pop();
-            UndoSteps.Push(s);
-
-            s.Redo(this, ref SelectedItem);
+            if (!commandManager.CanRedo) return;
+            commandManager.Redo();
 
             if (ProjectForm != null)
             {
@@ -5007,7 +5005,7 @@ namespace CodeWalker
             ToolbarUndoButton.DropDownItems.Clear();
             ToolbarRedoButton.DropDownItems.Clear();
             int i = 0;
-            foreach (var step in UndoSteps)
+            foreach (var step in commandManager.UndoHistory)
             {
                 var button = ToolbarUndoButton.DropDownItems.Add(step.ToString());
                 button.Tag = step;
@@ -5016,7 +5014,7 @@ namespace CodeWalker
                 if (i >= 10) break;
             }
             i = 0;
-            foreach (var step in RedoSteps)
+            foreach (var step in commandManager.RedoHistory)
             {
                 var button = ToolbarRedoButton.DropDownItems.Add(step.ToString());
                 button.Tag = step;
@@ -5024,8 +5022,8 @@ namespace CodeWalker
                 i++;
                 if (i >= 10) break;
             }
-            ToolbarUndoButton.Enabled = (UndoSteps.Count > 0);
-            ToolbarRedoButton.Enabled = (RedoSteps.Count > 0);
+            ToolbarUndoButton.Enabled = commandManager.CanUndo;
+            ToolbarRedoButton.Enabled = commandManager.CanRedo;
         }
 
 
@@ -7817,16 +7815,15 @@ namespace CodeWalker
         {
             var tsi = sender as ToolStripItem;
             if (tsi == null) return;
-            var step = tsi.Tag as UndoStep;
+            var step = tsi.Tag as IProjectCommand;
             if (step == null) return;
-            if (UndoSteps.Count == 0) return;
-            var cstep = UndoSteps.Peek();
+            if (!commandManager.CanUndo) return;
+            var cstep = commandManager.UndoHistory.FirstOrDefault();
             while (cstep != null)
             {
                 Undo();
                 if (cstep == step) break;
-                if (UndoSteps.Count == 0) break;
-                cstep = UndoSteps.Peek();
+                cstep = commandManager.UndoHistory.FirstOrDefault();
             }
         }
 
@@ -7839,16 +7836,15 @@ namespace CodeWalker
         {
             var tsi = sender as ToolStripItem;
             if (tsi == null) return;
-            var step = tsi.Tag as UndoStep;
+            var step = tsi.Tag as IProjectCommand;
             if (step == null) return;
-            if (RedoSteps.Count == 0) return;
-            var cstep = RedoSteps.Peek();
+            if (!commandManager.CanRedo) return;
+            var cstep = commandManager.RedoHistory.FirstOrDefault();
             while (cstep != null)
             {
                 Redo();
                 if (cstep == step) break;
-                if (RedoSteps.Count == 0) break;
-                cstep = RedoSteps.Peek();
+                cstep = commandManager.RedoHistory.FirstOrDefault();
             }
         }
 
