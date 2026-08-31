@@ -2421,6 +2421,38 @@ namespace CodeWalker.Project.Panels
                 tn.Parent.Nodes.Remove(tn);
             }
         }
+        public void AddEntityTreeNode(YmapFile ymap, YmapEntityDef ent, int index)
+        {
+            if (ymap == null || ent == null) return;
+            if (FindEntityTreeNode(ent) != null)
+            {
+                UpdateEntityTreeNode(ent);
+                return;
+            }
+            var ymapnode = FindYmapTreeNode(ymap);
+            var entsnode = GetChildTreeNode(ymapnode, "Entities");
+            if (entsnode == null)
+            {
+                if (ymapnode != null) LoadYmapTreeNodes(ymap, ymapnode);
+                entsnode = GetChildTreeNode(ymapnode, "Entities");
+            }
+            if (entsnode == null) return;
+
+            var node = new TreeNode(ProjectForm.displayentityindexes
+                ? "[" + index.ToString() + "] " + ent.CEntityDef.archetypeName.ToString()
+                : ent.CEntityDef.archetypeName.ToString());
+            node.Tag = ent;
+            int insertIndex = Math.Max(0, Math.Min(index, entsnode.Nodes.Count));
+            entsnode.Nodes.Insert(insertIndex, node);
+            for (int i = 0; i < entsnode.Nodes.Count; i++)
+            {
+                var current = entsnode.Nodes[i];
+                var currentEntity = current.Tag as YmapEntityDef;
+                if (currentEntity != null && ProjectForm.displayentityindexes)
+                    current.Text = "[" + currentEntity.Index.ToString() + "] " + currentEntity.CEntityDef.archetypeName.ToString();
+            }
+            entsnode.Text = "Entities (" + ymap.AllEntities.Length.ToString() + ")";
+        }
         public void RemoveCarGenTreeNode(YmapCarGen cargen)
         {
             var tn = FindCarGenTreeNode(cargen);

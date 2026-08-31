@@ -1,8 +1,10 @@
 ﻿using CodeWalker.GameFiles;
+using CodeWalker.Project.Commands;
 using CodeWalker.Project.Panels;
 using CodeWalker.Properties;
 using CodeWalker.Utils;
 using CodeWalker.World;
+using CodeWalker.Project.Events;
 using SharpDX;
 using System;
 using System.Collections.Generic;
@@ -115,11 +117,18 @@ namespace CodeWalker.Project
 
         private bool ShowProjectItemInProcess = false;
         private bool WorldSelectionChangeInProcess = false;
+        private readonly List<IDisposable> entityLifecycleSubscriptions = new List<IDisposable>();
 
 
         public ProjectForm(WorldForm worldForm = null)
         {
             WorldForm = worldForm;
+
+            if (WorldForm != null)
+            {
+                entityLifecycleSubscriptions.Add(WorldForm.ProjectEventBus.Subscribe<EntityAddedEvent>(OnEntityAdded));
+                entityLifecycleSubscriptions.Add(WorldForm.ProjectEventBus.Subscribe<EntityRemovedEvent>(OnEntityRemoved));
+            }
 
             InitializeComponent();
 
@@ -142,6 +151,28 @@ namespace CodeWalker.Project
                     RpfMan = GameFileCache.RpfMan;
                 })).Start();
             }
+        }
+
+        private void OnEntityAdded(EntityAddedEvent e)
+        {
+            if (InvokeRequired)
+            {
+                BeginInvoke(new Action(() => OnEntityAdded(e)));
+                return;
+            }
+            ProjectExplorer?.AddEntityTreeNode(e.ParentYmap, e.Entity, e.Index);
+            ProjectExplorer?.SetYmapHasChanged(e.ParentYmap, true);
+        }
+
+        private void OnEntityRemoved(EntityRemovedEvent e)
+        {
+            if (InvokeRequired)
+            {
+                BeginInvoke(new Action(() => OnEntityRemoved(e)));
+                return;
+            }
+            ProjectExplorer?.RemoveEntityTreeNode(e.Entity);
+            ProjectExplorer?.SetYmapHasChanged(e.ParentYmap, true);
         }
 
         private void UpdateStatus(string text)
@@ -9424,6 +9455,12 @@ namespace CodeWalker.Project
         }
         private void ProjectForm_FormClosed(object sender, FormClosedEventArgs e)
         {
+            foreach (var subscription in entityLifecycleSubscriptions)
+            {
+                subscription.Dispose();
+            }
+            entityLifecycleSubscriptions.Clear();
+
             if (WorldForm != null)
             {
                 WorldForm.OnProjectFormClosed();
