@@ -5276,12 +5276,45 @@ namespace CodeWalker
         {
             if ((ProjectForm != null) && SelectedItem.CanCopyPaste)
             {
-                SelectObject(ProjectForm.NewObject(SelectedItem, true));
+                var created = ProjectForm.NewObject(SelectedItem, true);
+                var entities = created is object[]
+                    ? ((object[])created).OfType<YmapEntityDef>().ToArray()
+                    : new[] { created as YmapEntityDef };
+                using (commandManager.BeginTransaction("Clone entities"))
+                {
+                    foreach (var entity in entities)
+                    {
+                        if (entity != null && entity.Ymap != null)
+                        {
+                            commandManager.Execute(new CreateEntityCommand(
+                                entity.Ymap, entity, this, ProjectEventBus));
+                        }
+                    }
+                }
+                UpdateUndoUI();
+                SelectObject(created);
             }
         }
         private void DeleteItem()
         {
-            if (ProjectForm != null)
+            var entities = SelectedItem.MultipleSelectionItems == null
+                ? new[] { SelectedItem.EntityDef }
+                : SelectedItem.MultipleSelectionItems.Select(item => item.EntityDef).ToArray();
+            entities = entities.Where(entity => entity != null && entity.Ymap != null)
+                .OrderByDescending(entity => entity.Index).ToArray();
+            if (entities.Length > 0)
+            {
+                using (commandManager.BeginTransaction("Delete entities"))
+                {
+                    foreach (var entity in entities)
+                    {
+                        commandManager.Execute(new DeleteEntityCommand(
+                            entity.Ymap, entity, this, ProjectEventBus));
+                    }
+                }
+                UpdateUndoUI();
+            }
+            else if (ProjectForm != null)
             {
                 ProjectForm.DeleteObject(SelectedItem);
                 SelectItem(null);
@@ -5304,6 +5337,11 @@ namespace CodeWalker
             else if (item.CollisionVertex != null) DeleteCollisionVertex(item.CollisionVertex);
             else if (item.CollisionPoly != null) DeleteCollisionPoly(item.CollisionPoly);
             else if (item.CollisionBounds != null) DeleteCollisionBounds(item.CollisionBounds);
+            else if (item.EntityDef != null && item.EntityDef.Ymap != null)
+            {
+                commandManager.Execute(new DeleteEntityCommand(
+                    item.EntityDef.Ymap, item.EntityDef, this, ProjectEventBus));
+            }
             else if (item.EntityDef != null) DeleteEntity(item.EntityDef);
             else if (item.CarGenerator != null) DeleteCarGen(item.CarGenerator);
             else if (item.LodLight != null) DeleteLodLight(item.LodLight);

@@ -41,6 +41,11 @@ namespace CodeWalker.Project.Commands
 
         private void Apply(TransformSnapshot state, TransformSnapshot eventBefore, TransformSnapshot eventAfter)
         {
+            if (selection.MultipleSelectionItems != null)
+                worldForm.SelectMulti(selection.MultipleSelectionItems, false, false);
+            else if (selection.EntityDef != null)
+                worldForm.SelectObject(selection.EntityDef, null, false);
+
             switch (mode)
             {
                 case WidgetMode.Position: selection.SetPosition(state.Position, editPivot); break;

@@ -41,8 +41,16 @@ namespace CodeWalker.Project.Commands
         public void Execute(IProjectCommand command)
         {
             if (command == null) throw new ArgumentNullException("command");
-            command.Execute();
-            Record(command);
+            try
+            {
+                command.Execute();
+                Record(command);
+            }
+            catch
+            {
+                RollbackTransaction();
+                throw;
+            }
         }
 
         public void Undo()
@@ -112,6 +120,19 @@ namespace CodeWalker.Project.Commands
                 undoStack.Push(transaction);
                 redoStack.Clear();
             }
+        }
+
+        private void RollbackTransaction()
+        {
+            CompositeCommand transaction;
+            lock (this)
+            {
+                transaction = activeTransaction;
+                activeTransaction = null;
+            }
+
+            if (transaction != null)
+                transaction.Undo();
         }
 
         private sealed class TransactionScope : IDisposable
